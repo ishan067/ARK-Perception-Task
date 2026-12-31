@@ -1,0 +1,12 @@
+{
+  "frame_a": 185,
+  "frame_b": 205,
+  "algorithm": "ORB (nfeatures=600) + BFMatcher(NORM_HAMMING) + Lowe ratio (0.75)",
+  "keypoints_frame_a": 600,
+  "keypoints_frame_b": 590,
+  "raw_knn_pairs": 600,
+  "good_matches": 177,
+  "displayed_matches": 50,
+  "median_good_distance": 26.0,
+  "mean_good_distance": 26.82
+}

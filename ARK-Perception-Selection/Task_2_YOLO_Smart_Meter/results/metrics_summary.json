@@ -1,0 +1,12 @@
+{
+  "model": "yolov8n",
+  "fp32_weights": "/content/runs/smart_meter_yolov8n/weights/best.pt",
+  "fp32_size_mb": 6.189,
+  "int8_tflite_path": "/content/runs/smart_meter_yolov8n/weights/best_int8.tflite",
+  "int8_size_mb": 3.436,
+  "size_reduction_pct": 44.48,
+  "fp32_precision": 0.8278,
+  "fp32_recall": 0.9848,
+  "fp32_mAP50": 1.0,
+  "fp32_mAP50_95": 0.7858
+}

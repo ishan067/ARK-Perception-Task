@@ -1,0 +1,15 @@
+# Separate hybrid-architecture label config (Phase 3 evaluation).
+# Original 15-class dataset config is preserved untouched at:
+#   ../dataset/data.yaml
+#
+# Use this ONLY after creating and validating relabelled bounding-box files
+# in a separate directory (never overwrite the original labels/).
+
+path: /content/dataset_hybrid
+train: images/train
+val: images/val
+
+names:
+  0: 'display'
+  1: 'segment'
+  2: 'dot'

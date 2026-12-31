@@ -1,0 +1,231 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{svg}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{float}
+\usepackage{caption}
+
+\definecolor{arkblue}{HTML}{1E3A5F}
+\hypersetup{
+    colorlinks=true,
+    linkcolor=arkblue,
+    urlcolor=arkblue,
+    citecolor=arkblue
+}
+
+\lstset{
+    basicstyle=\ttfamily\small,
+    breaklines=true,
+    frame=single,
+    backgroundcolor=\color{gray!8}
+}
+
+\title{
+    \vspace{-1cm}
+    \textbf{ARK Selection Task: Perception Team}\\[0.2em]
+    \large Session 2026--2027\\[0.4em]
+    \normalsize Aerial Robotics Kharagpur --- Final Technical Report
+}
+\author{Ishan \\ \small Department of Electronics and Electrical Communication Engineering (EECE), IIT Kharagpur}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+\thispagestyle{empty}
+
+\section{General Notes}
+This report documents the completed work for Tasks~1, 2, and 3 of the ARK Perception Team Selection Task (Session 2026--2027). All code, scripts, plots, and reproducible instructions are organised in the accompanying GitHub repository (\texttt{ARK-Perception-Selection/}). The optional Bonus Task (Ubuntu~22.04 ROS~2/Gazebo/PX4/QGC SITL simulation) was intentionally skipped.
+
+Where external compute or physical hardware was unavailable (GPU training/INT8 export in Task~2 Phase~2, and Raspberry Pi benchmarking in Phase~3), those items are reported honestly without fabricated metrics.
+
+\section{Tasks}
+
+\subsection{Reading Task: Deep Residual Learning for Image Recognition}
+
+\subsubsection*{Summary (He, Zhang, Ren \& Sun, 2015)}
+A neural network is trained to recognise patterns; it is used for image recognition by observing lines, edges, texture, ears, nose, and complex combinations of these. To recognise a complex image, it is intuitive that a deeper network is needed. However, this leads to the \textbf{Degradation problem}. It was found that it is more difficult to train deeper layers and that they also performed worse. Thus, the problem was not just overfitting. A deeper neural network should be able to at least reproduce a shallow one by making the extra layers act as identity mappings ($f(x) = x$). However, this was difficult in practice because each layer has to reproduce the input accurately, which becomes increasingly difficult with input complexity.
+
+To overcome this, residual learning (ResNet) was adopted. In this approach, each block is trained to learn the residue ($f(x) = h(x) - x$), so creating an identity mapping only requires training the network for $f(x) = 0$, which is comparatively easier. Here, information passes through two ways:
+\begin{itemize}
+    \item \textbf{(i) Residual path}: passes through each layer, which learns the residue.
+    \item \textbf{(ii) Shortcut path}: a skip connection where the input passes directly.
+\end{itemize}
+
+An element-wise addition is performed at the end. This can only be done if both terms have the same dimensions; if not, the shortcut term is multiplied by a suitable projection $W_s$ (generally a $1\times1$ convolution matrix) to make them compatible. Therefore:
+\begin{equation}
+    h(x) = f(x) + W_s x
+\end{equation}
+
+The paper introduces two building blocks: a \textbf{basic block} and a \textbf{bottleneck block}. A basic block has two $3\times3$ convolution layers and is used for networks with fewer layers. A bottleneck block has a $1\times1$ convolution, a $3\times3$ convolution, and a $1\times1$ convolution in this order; it is used for deeper networks because it reduces the computational complexity of the $3\times3$ convolution.
+
+This method also helps in backpropagation. Each layer makes errors while learning its transformation, and those error gradients have to be sent backward. In a very deep plain network, gradients diminish across many layers, so early layers receive very little information. With a skip connection, the gradient can pass directly back (since $\frac{d}{dx}(x) = 1$), creating an \textbf{additive gradient highway}.
+
+ResNet achieved considerable improvements, outperforming older networks even with greater depth. It improved pattern recognition in deep networks and made training such networks practical. Residual connections are everywhere now, in both computer vision and deep learning. Modern object detectors like the YOLO family rely on skip and residual paths.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.68\textwidth]{figures/Residual_block.pdf}
+    \caption{Hand-drawn residual block diagram.}
+    \label{fig:resnet_block}
+\end{figure}
+
+\subsection{YOLO Task: Smart Meter Reading on the Edge}
+
+\subsubsection*{Phase 0: Knowledge Foundations}
+
+\paragraph{1. Convolutional Neural Networks (CNNs).}
+Digital colour images are represented by a 3D array (dimensions $H \times W \times 3$) containing values for the Red, Green and Blue components of each pixel (values usually range from 0--255). However, inputting all pixels into a `fully-connected' neural network disregards information about their positions and results in excessive numbers of weights. Instead, a CNN applies `kernels' (or filters --- typically $3\times3$ in size) to an image. For each position of a kernel on an image, element-wise multiplication of the kernel and a section of the image takes place and these products are summed together to give a single value in a `feature' map. The `stride' determines how far (in pixels) a kernel moves at each step (larger strides will result in smaller output maps) whilst `padding' (usually with zeroes) is applied to maintain the required size of the output map and ensure that pixels at the image boundary are analysed. Subsequent to convolution, a non-linear function (for example ReLU --- $\max(0, z)$) is applied to zero out negative values and enable the neural network to recognise more complicated features from data. Earlier layers of a CNN recognise basic local features (for example horizontal/vertical edges and light/dark changes) and later layers combine these feature maps to recognise corners and objects --- and ultimately whole digits and/or digital meters. \textit{(Note: Chapter~3 of 3Blue1Brown's Deep Learning video series is entitled ``Backpropagation, intuitively,'' and the intuition associated with convolutional neural networks corresponds to that given here for the feature-based approach.)}
+
+\paragraph{2. Transfer Learning.}
+YOLO-type deep learning models require thousands of images and considerable GPU resources to train from randomly initialised weights. Transfer learning uses pre-learned weights (from a large dataset such as COCO) to initialise a model --- avoiding starting from scratch. Initial model layers recognise features such as edges, patterns and shapes. For a smaller dataset (for example, 60 images from our Smart Meter dataset), we re-train a transfer-learned model (replacing just the last part of the model which performs object detection) to recognise our particular classes. Training time is greatly reduced and overfitting can be avoided.
+
+\paragraph{3. INT8 Quantization.}
+Typically, both weights and computations within neural networks are performed using 32-bit floating point numbers (FP32 --- 4~bytes per value). With INT8 quantization, FP32 values are converted to 8-bit integers (1~byte per value --- values in the range of $[-128, 127]$ or $[0, 255]$) using a linear function with a scale ($S$) and zero-point ($Z$):
+\begin{equation}
+    q = \mathrm{round}\!\left(\frac{r}{S}\right) + Z, \qquad r \approx S(q - Z)
+\end{equation}
+Model size can be reduced by $\sim 75\%$ ($4\times$ reduction) as weights are quantised from 32- to 8-bits. Integer-based calculations are more efficient and power efficient on edge devices (CPUs/NPUs). However, quantising floating-point values to 256 different levels may cause minor errors. Accuracy (mAP) should therefore be evaluated post-export --- assuming no accuracy loss is incorrect. Appropriate $(S, Z)$ ranges for the model are determined using calibration information whilst exporting the model to ensure that activations are not clipped.
+
+\paragraph{4. Edge Computing (Lightweight Edge Runtimes).}
+Full PyTorch/TensorFlow software requires hundreds of megabytes (or even gigabytes) of memory/storage and has significant training requirements --- which are not required for model inference. For a Raspberry Pi, a simple interpreter is sufficient to run a pre-compiled \texttt{.tflite} graph. LiteRT (\texttt{ai\_edge\_litert} --- Google's replacement for \texttt{tflite-runtime}) offers a small and quick C++-based Python runtime optimised for running on embedded computer processors and at the edge.
+
+\subsubsection*{Phase 1: Dataset Inspection \& Folder Hierarchy}
+The supplied Smart Meter dataset was inspected and organised in standard Ultralytics hierarchy (\texttt{/content/dataset/\{images,labels\}/\{train,val\}} + \texttt{data.yaml}):
+\begin{itemize}
+    \item \textbf{Split}: 48 training images and 12 validation images (all $1280\times720$ RGB \texttt{.jpg}).
+    \item \textbf{Integrity}: 0 corrupted images, 0 missing labels, 0 orphan labels, 0 empty label files, and 0 out-of-range bounding boxes (149 train boxes / 38 val boxes; 187 total).
+    \item \textbf{Path resolution}: \texttt{data.yaml} omits an explicit \texttt{labels:} key; Ultralytics automatically resolves label files by replacing \texttt{/images/} with \texttt{/labels/} and matching the filename with a \texttt{.txt} extension.
+    \item \textbf{Class distribution findings}: Class \texttt{14} is confirmed as \texttt{'-'} in the dataset's \texttt{data.yaml}. However, class \texttt{12 ('V')} has \textbf{0 samples} in both splits, and classes \texttt{11 ('A')}, \texttt{13 ('U')}, and \texttt{14 ('-')} have \textbf{0 validation samples}.
+\end{itemize}
+
+\subsubsection*{Phase 2: Baseline Training \& INT8 Quantization}
+A complete, reproducible Google Colab (T4 GPU) notebook is provided at \texttt{Task\_2\_YOLO\_Smart\_Meter/training/ARK\_Smart\_Meter\_YOLO\_Training\_and\_INT8\_Export.ipynb}. It fine-tunes \texttt{yolov8n.pt} (50 epochs, \texttt{imgsz=640}, \texttt{batch=8}, \texttt{seed=42}), logs FP32 validation metrics, exports via \texttt{model.export(format='tflite', int8=True)}, and inspects the INT8 input/output tensor specs.
+
+\begin{table}[H]
+\centering
+\caption{Phase 2 YOLOv8n FP32 (\texttt{best.pt}) vs.\ INT8 (\texttt{best\_int8.tflite}) results from Google Colab (T4 GPU).}
+\begin{tabular}{@{}lcc@{}}
+\toprule
+\textbf{Metric} & \textbf{FP32 (\texttt{best.pt})} & \textbf{INT8 (\texttt{best\_int8.tflite})} \\ \midrule
+Model file size (MB) & 6.189 & 3.436 \\
+Size reduction vs.\ \texttt{best.pt} (\%) & --- & 44.48\% \\
+Precision / Recall & 0.8278 / 0.9848 & \textit{Not measured post-export} \\
+mAP50 / mAP50--95 & 1.0000 / 0.7858 & \textit{Not measured post-export} \\ \bottomrule
+\end{tabular}
+\end{table}
+\noindent\textit{Notes:} The PyTorch \texttt{best.pt} checkpoint stores compact weights, so the observed size drop to \texttt{best\_int8.tflite} is 44.48\% rather than the idealised 75\% FP32$\rightarrow$INT8 figure. Also, \texttt{mAP50 = 1.0000} reflects only the 12-image validation split, where classes \texttt{11 ('A')}, \texttt{12 ('V')}, \texttt{13 ('U')}, and \texttt{14 ('-')} have zero instances.
+
+\begin{figure}[H]
+    \centering
+    \includesvg[width=0.96\textwidth]{figures/results.svg}
+    \caption{YOLOv8n training loss and validation metric curves on the Smart Meter dataset (50 epochs, T4 GPU).}
+    \label{fig:yolo_curves}
+\end{figure}
+
+\subsubsection*{Phase 3: Real-World Systems Engineering --- Hybrid Edge Architecture}
+
+\paragraph{1. Full-Frame YOLO Bottleneck.}
+Processing each frame with a full convolutional neural network (CNN)-based object detector requires many floating point calculations. Full-frame YOLO processing on a Raspberry Pi CPU only achieves $\sim$1--2~FPS (as shown in the task PDF), well below the target of 30~FPS. However, the camera in this setup is mounted on a stand and looks at a fixed meter --- so the location of the meter display does not change greatly from frame to frame. Almost all of the Raspberry Pi's CPU resources are consumed by re-processing the full $1280\times720$ frame 30 times per second.
+
+\paragraph{2. Separating ``Localise'' and ``Read''.}
+To decouple localization from reading, the pipeline splits work into two speeds:
+\begin{itemize}
+    \item \textbf{Slow Path --- Sparse YOLO/LiteRT ``lock-on''}: Only run the \texttt{ai\_edge\_litert} model (at system startup and/or when lock is lost) to determine the location of the meter display (\texttt{CLASS\_NAMES = \{0: 'display', 1: 'segment', 2: 'dot'\}} with detection thresholds of \texttt{0.25}, \texttt{0.30}, and \texttt{0.10}, and \texttt{NMS\_THRESHOLD = 0.30}).
+    \item \textbf{Fast Path --- Classical computer vision ``reading'' of meter segments}: After locking on to the meter display, only process a sub-region of the image (the display) using low-cost image processing techniques (greyscale and HSV colour thresholding and analysis of the relative fill level of the 7 `\texttt{a}' to `\texttt{g}' meter segment regions --- mapped using a conventional 7-segment truth table for digits \texttt{0--9}, `\texttt{-}', `\texttt{U}', and `\texttt{A}'). Processing a small region of an image consumes several orders of magnitude less processing power than performing a forward pass of a CNN.
+\end{itemize}
+
+\paragraph{3. Relabelling Strategy.}
+The initial dataset contains 15 classes (digits \texttt{0--9}, `\texttt{.}', `\texttt{A}', `\texttt{V}', `\texttt{U}', and `\texttt{-}'), and therefore YOLO must determine both the location and value of each character on each frame --- leading to highly under-represented classes such as `\texttt{V}' (0 samples) and `\texttt{A}', `\texttt{U}', and `\texttt{-}' (0 validation samples). Relabelling data to 3 classes (\texttt{display}, \texttt{segment}, and \texttt{dot}) and storing these in a separate \texttt{data\_hybrid.yaml} file (with a copy of the original 15-class labelled data preserved) enables YOLO to concentrate solely on reliable physical geometry of the meter. However, YOLO no longer provides information regarding the character value, so a rules-based 7-segment decoder is needed.
+
+\paragraph{4. Detecting and Recovering from Camera Disturbance.}
+The fixed display ROI assumption may be invalidated if somebody knocks the camera's tripod. For each fast-processed frame, \texttt{check\_lock\_health()} determines the normalised cross-correlation (\texttt{cv2.TM\_CCOEFF\_NORMED}) between the currently processed sub-region (ROI) and a previously stored template. Testing with \texttt{frame\_0000.jpg} and \texttt{frame\_0054.jpg} showed that an unaltered frame achieved a cross-correlation value of \textbf{1.0000} whilst a frame with a simulated $40\times25$~pixel displacement achieved values of \textbf{0.0971} and \textbf{0.5093} --- both below \textbf{0.70} --- so lock was automatically lost and fresh YOLO processing was initiated to re-localise the meter.
+
+\begin{table}[H]
+\centering
+\caption{Phase 3 hybrid locked-loop benchmark (measured on Intel Xeon VM CPU --- \textbf{not} a Raspberry Pi).}
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+\textbf{Image} & \textbf{Cold ROI (ms)} & \textbf{Fast Loop (ms)} & \textbf{Corr. Normal} & \textbf{Corr. Bump} & \textbf{Recovery?} \\ \midrule
+\texttt{frame\_0000.jpg} & 11.889 & 0.929 & 1.0000 & 0.0971 & Yes \\
+\texttt{frame\_0054.jpg} & 8.011 & 7.408 & 1.0000 & 0.5093 & Yes \\ \bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{5. Important Hardware Note.}
+The sub-millisecond to few-millisecond locked-loop times described above were obtained using an Intel Xeon CPU (in a VM) rather than a Raspberry Pi device. Whilst the processing disparity supports the hybrid approach, verified 30~FPS operation on a Raspberry Pi will require testing (using the exported INT8 \texttt{.tflite} model) on actual Raspberry Pi hardware.
+
+\subsection{Optical Flow: Tracking and Collision Prediction}
+
+\subsubsection*{1. From-Scratch Sparse Lucas-Kanade Formulation}
+Lucas-Kanade assumes that a region centred on pixel $(x, y)$ maintains approximately the same intensity following displacement $(u, v)$ between consecutive frames:
+\begin{equation}
+    I(x, y, t) = I(x + u, y + v, t + 1)
+\end{equation}
+A first-order Taylor series expansion (ignoring higher-order terms) produces:
+\begin{equation}
+    I_x u + I_y v + I_t = 0
+\end{equation}
+There are two unknowns ($u$ and $v$) per pixel --- the \textbf{aperture problem}. Lucas-Kanade assumes that all pixels within a $W\times W$ window have identical $(u, v)$ and so produces an over-determined system of equations ($A\mathbf{d} = \mathbf{b}$), which is solved using least squares:
+\begin{equation}
+    \begin{bmatrix} \sum I_x^2 & \sum I_x I_y \\ \sum I_x I_y & \sum I_y^2 \end{bmatrix}
+    \begin{bmatrix} u \\ v \end{bmatrix}
+    = -\begin{bmatrix} \sum I_x I_t \\ \sum I_y I_t \end{bmatrix}
+\end{equation}
+I smoothed successive grey-scale frames (using a $5\times5$ Gaussian kernel) and calculated $I_x$ and $I_y$ (scaled $3\times3$ Sobel derivatives $/8.0$) and $I_t$ ($I_{t+1} - I_t$) for each pixel. I then determined the minimum eigenvalue of the $2\times2$ structure tensor ($\lambda_{\min} \ge 0.01$) to exclude flat and edge-like regions. Finally, I solved the system using \texttt{np.linalg.solve} \textit{(neither \texttt{cv2.calcOpticalFlowPyrLK} nor any built-in optical flow function was used)}.
+
+\subsubsection*{2. Parameters}
+\begin{itemize}
+    \item \textbf{Scene}: Frames 160--221 (62 frames of a wide-angle view of ``running across water'' --- automatically identified using mean-absolute-difference scene-cut detection prior to a close-up view at frame~223).
+    \item \textbf{Window size}: $15\times15$ pixels --- large enough to capture adequate information from the small running figures, whilst avoiding excessive blurring of their movement relative to water.
+    \item \textbf{Conditioning \& outlier rejection}: $\lambda_{\min} \ge 0.01$ and maximum optical flow of $40\text{ px/frame}$.
+\end{itemize}
+
+\subsubsection*{3. Results, Tracking \& Linear Collision Prediction}
+Lucas-Kanade successfully solved \textbf{8,083 out of 8,085 points (99.98\%)}. Mean LK optical flow vectors within Subject~1's (Sasuke --- left-hand side) area were $(+1.592, -0.651)\text{ px/frame}$ (160 points) and within Subject~2's (Naruto --- right-hand side) area were $(-1.360, -0.614)\text{ px/frame}$ (74 points).
+
+Subjects were automatically identified within the water horizon area (excluding $x < 92$ and $x > 756$ where black vertical letterbox bars appear) --- \textbf{57} and \textbf{56} frames were tracked for Subjects~1 and~2 respectively. Fitting constant-velocity linear models $(x(t), y(t))$ gave:
+\begin{itemize}
+    \item \textbf{Subject~1}: $(+2.433, +0.280)\text{ px/frame}$ --- moving to the right.
+    \item \textbf{Subject~2}: $(-1.708, +0.382)\text{ px/frame}$ --- moving to the left.
+\end{itemize}
+The predicted point of closest approach was at $\mathbf{(475.2, 335.7)\text{ px}}$ for extrapolated frame $\approx \mathbf{316.8}$, passing only $\mathbf{12.49\text{ px}}$ apart (geometric line intersection at $(512.1, 333.7)$).
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.98\textwidth]{figures/trajectories_collision.png}
+    \caption{Individual trajectories of Subject~1 (Sasuke) and Subject~2 (Naruto) with predicted closest-approach collision point marked.}
+    \label{fig:trajectories}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.88\textwidth]{figures/collision_prediction_frame.png}
+    \caption{Predicted collision point overlaid on the final frame (221) of the wide-shot dash scene.}
+    \label{fig:collision_frame}
+\end{figure}
+
+\subsubsection*{4. Additional Task: ORB Feature Mapping}
+For frames \textbf{185} and \textbf{205} of the same wide-angle view (\texttt{feature\_mapping.py}), I extracted ORB features (\texttt{nfeatures=600} --- 600 features at frame~185 and 590 at frame~205) and their binary descriptors, matched them via Brute-force Hamming matching ($k=2$), and applied Lowe's ratio test ($d_1 < 0.75\,d_2$). This kept \textbf{177 good matches} (median Hamming distance \textbf{26.0}), automatically matching the cliff-top and distant mountain peaks across the camera zoom.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.98\textwidth]{figures/feature_mapping.png}
+    \caption{ORB feature mapping between frames 185 and 205 showing the top 50 filtered correspondences.}
+    \label{fig:feature_map}
+\end{figure}
+
+\subsubsection*{5. Limitations \& Failure Cases}
+\begin{itemize}
+    \item \textbf{Large movements / zooming}: Single-scale Lucas-Kanade assumes small displacements between consecutive frames. Between frames 160 and 221, the camera gradually zooms in (top-half MAD $= 33.77$), causing background zoom flow and scale change.
+    \item \textbf{Centroid displacement}: White splashes behind the runners' heels occasionally pull the frame-difference centroid slightly backwards and downwards, shifting the predicted closest-approach point slightly below the runners' feet.
+    \item \textbf{Scene cut prior to linear impact}: Because the video cuts to a close-up clash at frame~223, constant-velocity extrapolation predicts closest approach at $\approx$ frame~316.8 --- outside the wide-angle view.
+\end{itemize}
+
+
+\end{document}

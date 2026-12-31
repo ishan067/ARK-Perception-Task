@@ -1,0 +1,59 @@
+{
+  "video": "Optical Flow Task.mp4",
+  "resolution": [
+    848,
+    392
+  ],
+  "fps": 27.5587,
+  "analyzed_frame_range": [
+    160,
+    221
+  ],
+  "window_size": 15,
+  "min_eigenvalue_threshold": 0.01,
+  "max_flow_px": 40.0,
+  "total_candidate_points": 8085,
+  "total_valid_tracks": 8083,
+  "valid_track_ratio": 0.9998,
+  "subject1_tracked_frames": 57,
+  "subject2_tracked_frames": 56,
+  "subject1_linear_velocity_px_per_frame": [
+    2.433,
+    0.2798
+  ],
+  "subject2_linear_velocity_px_per_frame": [
+    -1.7079,
+    0.3816
+  ],
+  "subject1_lk_mean_uv": [
+    1.592,
+    -0.651
+  ],
+  "subject2_lk_mean_uv": [
+    -1.36,
+    -0.614
+  ],
+  "lk_samples_subject1": 160,
+  "lk_samples_subject2": 74,
+  "prediction": {
+    "t_star_frame": 316.8232496125388,
+    "p1_at_t_star": [
+      475.01948553714175,
+      329.47168298398526
+    ],
+    "p2_at_t_star": [
+      475.32677500785155,
+      341.96264105855283
+    ],
+    "closest_approach_px": 12.494737309740207,
+    "collision_point_xy": [
+      475.1731302724967,
+      335.717162021269
+    ],
+    "geometric_line_intersection_xy": [
+      512.1301308694906,
+      333.73889619691727
+    ],
+    "physically_plausible": false
+  }
+}

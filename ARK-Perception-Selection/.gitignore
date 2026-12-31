@@ -1,0 +1,18 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Large datasets & raw video caches
+Task_2_YOLO_Smart_Meter/dataset/images/
+Task_2_YOLO_Smart_Meter/dataset/labels/
+Task_2_YOLO_Smart_Meter/training/runs/
+Task_3_Optical_Flow/videos/*.mp4
+Task_3_Optical_Flow/videos/*.avi
+
+# OS / Editor
+.DS_Store
+.vscode/
+.idea/

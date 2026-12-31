@@ -1,0 +1,42 @@
+{
+  "platform_note": "Measured on sandbox VM CPU (Intel Xeon 2 vCPU) \u2014 NOT a Raspberry Pi.",
+  "litert_installed": false,
+  "thresholds": {
+    "CONF_THRESHOLD_DISPLAY": 0.25,
+    "CONF_THRESHOLD_SEGMENT": 0.3,
+    "CONF_THRESHOLD_DOT": 0.1,
+    "NMS_THRESHOLD": 0.3
+  },
+  "samples": [
+    {
+      "image": "frame_0000.jpg",
+      "roi_xyxy": [
+        303,
+        177,
+        670,
+        475
+      ],
+      "cold_roi_localization_ms_vm_cpu": 11.889,
+      "fast_frame_processing_ms_vm_cpu": 0.929,
+      "theoretical_fast_loop_fps_vm_cpu": 1075.9,
+      "lock_corr_normal": 1.0,
+      "lock_corr_after_40x25_bump": 0.0971,
+      "bump_triggered_recovery": true
+    },
+    {
+      "image": "frame_0054.jpg",
+      "roi_xyxy": [
+        174,
+        82,
+        1144,
+        720
+      ],
+      "cold_roi_localization_ms_vm_cpu": 8.011,
+      "fast_frame_processing_ms_vm_cpu": 7.408,
+      "theoretical_fast_loop_fps_vm_cpu": 135.0,
+      "lock_corr_normal": 1.0,
+      "lock_corr_after_40x25_bump": 0.5093,
+      "bump_triggered_recovery": true
+    }
+  ]
+}
